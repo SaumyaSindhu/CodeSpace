@@ -14,6 +14,7 @@ app.get('/api/status/readyz', (req, res) => {
 })
 
 const proxies = {};
+const agentProxies = {};
 
 function getProxy(sandboxId) {
 
@@ -29,11 +30,33 @@ function getProxy(sandboxId) {
     return proxies[sandboxId];
 }
 
+function getAgentProxy(sandboxId) {
+  const target = `http://sandbox-service-${sandboxId}:3000`; // Assuming each sandbox runs on a different port or subdomain
+
+  if (!agentProxies[sandboxId]) {
+    agentProxies[sandboxId] = createProxyMiddleware({
+      target,
+      changeOrigin: true,
+      ws: true, // Enable WebSocket proxying
+    });
+  }
+  return agentProxies[sandboxId];
+}
+
 app.use((req, res, next) => {
     const host = req.headers.host;
     const sandboxId = host.split('.')[0]; // Extract the sandbox ID from the subdomain
 
-    return getProxy(sandboxId)(req, res, next);
+    /**
+     * pod1.preview.localhost
+     * pod1.agent.localhost
+     */
+    if (host.split('.')[1] === 'agent') {
+        return getAgentProxy(sandboxId)(req, res, next);
+    } else if (host.split('.')[1] === 'preview') {
+        return getProxy(sandboxId)(req, res, next);
+    }
+
 });
 
 export default app;
