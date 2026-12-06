@@ -24,7 +24,7 @@ export async function createPod(sandboxId) {
                     volumeMounts: [
                         {
                             name: "workspace-volume",
-                            mountPath: "seed"
+                            mountPath: "/seed"
                         }
                     ]
                 }
@@ -50,7 +50,7 @@ export async function createPod(sandboxId) {
                     image: "agent",
                     imagePullPolicy: "IfNotPresent",
                     name: 'agent-container',
-                    ports: [ { containerPort: 3000, name: "http"} ],
+                    ports: [ { containerPort: 3000, name: "agent-http"} ],
                     resources: {
                         limits: { cpu: "500m", memory: "1Gi" },
                         requests: { cpu: "250m", memory: "500Mi" }
