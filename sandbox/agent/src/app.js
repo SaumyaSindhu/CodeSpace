@@ -16,14 +16,55 @@ app.get('/', (req, res) => {
     })
 })
 
+/**
+ * @route GET /list-files
+ * @description List all files in the working directory and its subdirectories. 
+ * Returns a JSON object with the file paths relative to the working directory.
+ * Exclude directories like node_modules, dist, .git, etc. from the listing.
+ * - eg. {
+ *    "files": [
+ *      "file1.txt", 
+ *      "src/file2.txt",
+ *      "src/subdir/file3.txt"
+ *    ]
+ * }
+ */
 app.get("/list-files", async (req, res) => {
+    
+    const listFiles = async (dir, baseDir) => {
+        const entries = await fs.promises.readdir(dir, { withFilesTypes: true });
+        const files = [];
 
-    const elements = await fs.promises.readdir(WORKING_DIR);
+        for (const entry of entries) {
+            const fullPath = path.join(dir, entry.name);
+            const relativePath = path.relative(baseDir, fullPath);
 
-    res.status(200).json({
-        message: "Elements in working directory",
-        elements
-    })
+            //Exclude certain directories
+            if (entry.isDirectory() && ['node_modules', 'dist', '.git'].includes(entry.name)) {
+                continue;
+            }
+
+            if (entry.isDirectory()) {
+                files.push(...await listFiles(fullPath, baseDir));
+            } else {
+                files.push(relativePath);
+            }
+        }
+        return files;
+    }
+
+    try {
+        const files = await listFiles(WORKING_DIR, WORKING_DIR);
+        res.status(200).json({
+            message: "Files listed successfully",
+            files,
+        })  
+    } catch (err) {
+        res.status(500).json({
+            message: "Error listing files",
+            error: err.message,
+        })
+    }
 })
 
 /**
