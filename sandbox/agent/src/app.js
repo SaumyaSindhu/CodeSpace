@@ -8,6 +8,8 @@ const WORKING_DIR = '/workspace';
 const app = express();
 
 app.use(morgan("dev"));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 app.get('/', (req, res) => {
     res.status(200).json({
@@ -32,7 +34,7 @@ app.get('/', (req, res) => {
 app.get("/list-files", async (req, res) => {
     
     const listFiles = async (dir, baseDir) => {
-        const entries = await fs.promises.readdir(dir, { withFilesTypes: true });
+        const entries = await fs.promises.readdir(dir, { withFileTypes: true });
         const files = [];
 
         for (const entry of entries) {
@@ -85,15 +87,15 @@ app.get("/read-files", async (req, res) => {
     const fileList = files.split(',');
 
     const results = await Promise.all(fileList.map(async (file) => {
-        const filePath = `${WORKING_DIR}/${file}`; // same as path.join(WORKING_DIR, file) without importing path module
+        const filePath = path.join(WORKING_DIR, file);
         try {
             const content = await fs.promises.readFile(filePath, 'utf-8');
             return {
-                [ filePath ]: content,
+                [ filePath.replace(WORKING_DIR, '') ]: content,
             }
         } catch (err) {
             return {
-                [ filePath ]: `Error reading file: ${err.message}`,
+                [ filePath.replace(WORKING_DIR, '') ]: `Error reading file: ${err.message}`,
             }
         }
     }));
@@ -164,6 +166,7 @@ app.post("/create-files", async (req, res) => {
         const filePath = path.join(WORKING_DIR, file);
 
         try {
+            await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
             await fs.promises.writeFile(filePath, content, 'utf-8');
             return {
                 [ filePath ]: 'File created successfully',
@@ -173,7 +176,12 @@ app.post("/create-files", async (req, res) => {
                 [ filePath ]: `Error creating file: ${err.message}`,
             }
         }
-    }))
+    }));
+
+    res.status(201).json({
+        message: "File creation processed",
+        results,
+    });
 })
 
 
