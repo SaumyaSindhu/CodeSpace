@@ -1,5 +1,4 @@
 import os
-import asyncio
 
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -22,18 +21,3 @@ agent = create_agent(
 )
 
 
-async def main():
-    response = await agent.ainvoke({
-        "messages": [
-            {
-                "role": "user",
-                "content": "create a simple snake game in the project using react and css, i cannot acces the arrows from the keyboard fix it"
-            }
-        ]
-    })
-
-    print(response["messages"][-1].text)
-
-
-if __name__ == "__main__":
-    asyncio.run(main())

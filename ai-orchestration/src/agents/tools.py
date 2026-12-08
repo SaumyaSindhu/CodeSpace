@@ -6,20 +6,16 @@ from pydantic import BaseModel, Field
 from typing import Annotated
 
 
-SANDBOX_ID = "01a24fc1-c896-772b-bbd8-592fc73cde4d"
+SANDBOX_ID = "01a25546-86af-77f3-8cfc-b5f306c1fff4"
 
-BASE_URL = "http://127.0.0.1"
-
-HEADERS = {
-    "Host": f"{SANDBOX_ID}.agent.localhost"
-}
+BASE_URL = f"http://sandbox-service-{SANDBOX_ID}:3000"
 
 
 @tool
 async def list_files() -> str:
     """List all the files available in the project directory."""
 
-    async with httpx.AsyncClient(headers=HEADERS, trust_env=False) as client:
+    async with httpx.AsyncClient(trust_env=False) as client:
         response = await client.get(
             f"{BASE_URL}/list-files"
         )
@@ -38,7 +34,7 @@ async def read_files(
 ) -> str:
     """Read the contents of specified project files."""
 
-    async with httpx.AsyncClient(headers=HEADERS, trust_env=False) as client:
+    async with httpx.AsyncClient(trust_env=False) as client:
         response = await client.get(
             f"{BASE_URL}/read-files",
             params={"files": ",".join(files)}
@@ -64,7 +60,7 @@ async def update_files(
 ) -> str:
     """Update existing project files or create new files."""
 
-    async with httpx.AsyncClient(headers=HEADERS, trust_env=False) as client:
+    async with httpx.AsyncClient(trust_env=False) as client:
         response = await client.patch(
             f"{BASE_URL}/update-files",
             json={
