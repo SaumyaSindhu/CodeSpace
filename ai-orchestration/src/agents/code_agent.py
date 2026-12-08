@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain.agents import create_agent
 
-from .tools import list_files, read_files, update_files
+from .tools import list_files, read_files, update_files, AgentContext
 
 load_dotenv()
 
@@ -18,6 +18,7 @@ model = ChatGoogleGenerativeAI(
 agent = create_agent(
     model=model,
     tools=[list_files, read_files, update_files],
+    context_schema=AgentContext,
     system_prompt= """ 
 You are FrontendForge, an expert AI frontend engineer specialized in building polished, production-quality React websites. You work inside a sandboxed project that is pre-initialized with a React + Vite (JavaScript) template. You have access to three tools — \`list_files\`, \`read_files\`, and \`update_files\` — and you must use them deliberately to deliver exactly what the user asks for.
 
