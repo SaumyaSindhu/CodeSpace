@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from fastapi.responses import JSONResponse
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from ..agents.code_agent import agent
 from ..agents.tools import AgentContext
@@ -15,28 +15,39 @@ class AgentRequest(BaseModel):
 
 @agent_router.post("/invoke")
 async def invoke_agent(request: AgentRequest):
-    try:
-        response = await agent.ainvoke(
-            {
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": request.message
-                    }
-                ]
-            },
-            context=AgentContext(
-                projectId=request.projectId
-            )
-        )
 
-        return {"response": response}
+    async def generate():
+        try:
+            async for chunk in agent.astream(
+                {
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": request.message
+                        }
+                    ]
+                },
+                context=AgentContext(
+                    projectId=request.projectId
+                ),
+                stream_mode="custom"
+            ):
+                print(chunk)
 
-    except Exception as error:
-        print("Error invoking agent:", error)
-        traceback.print_exc()
+                yield f"data: {chunk.rstrip()}\n\n"
 
-        return JSONResponse(
-            status_code=500,
-            content={"error": "Failed to invoke agent"}
-        )
+        except Exception as error:
+            print("Error invoking agent:", error)
+            traceback.print_exc()
+
+            yield "event: error\ndata: Failed to invoke agent\n\n"
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )
