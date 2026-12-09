@@ -3,6 +3,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from ..agents.code_agent import agent
 from ..agents.tools import AgentContext
+from langchain_core.messages import AIMessage
 import traceback
 
 agent_router = APIRouter()
@@ -18,7 +19,9 @@ async def invoke_agent(request: AgentRequest):
 
     async def generate():
         try:
-            async for chunk in agent.astream(
+            last_state = None
+
+            async for mode, chunk in agent.astream(
                 {
                     "messages": [
                         {
@@ -30,11 +33,23 @@ async def invoke_agent(request: AgentRequest):
                 context=AgentContext(
                     projectId=request.projectId
                 ),
-                stream_mode="custom"
+                stream_mode=["custom", "values"]
             ):
-                print(chunk)
+                if mode == "custom":
+                    print(chunk)
+                    yield f"data: {chunk.rstrip()}\n\n"
 
-                yield f"data: {chunk.rstrip()}\n\n"
+                elif mode == "values":
+                    last_state = chunk
+
+            if last_state:
+                for message in reversed(last_state["messages"]):
+                    if isinstance(message, AIMessage) and not message.tool_calls:
+                        if message.text:
+                            for line in message.text.splitlines():
+                                yield f"data: {line}\n"
+                            yield "\n"
+                            break
 
         except Exception as error:
             print("Error invoking agent:", error)
