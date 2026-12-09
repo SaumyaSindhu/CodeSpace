@@ -25,7 +25,7 @@ function getProxy(sandboxId) {
         proxies[sandboxId] = createProxyMiddleware({
             target,
             changeOrigin: true,
-            ws: true, // Enable WebSocket proxying
+            ws: false, // Enable WebSocket proxying
         });
     }
     return proxies[sandboxId];
@@ -38,7 +38,7 @@ function getAgentProxy(sandboxId) {
     agentProxies[sandboxId] = createProxyMiddleware({
       target,
       changeOrigin: true,
-      ws: true, // Enable WebSocket proxying
+      ws: false, // Enable WebSocket proxying
     });
   }
   return agentProxies[sandboxId];
