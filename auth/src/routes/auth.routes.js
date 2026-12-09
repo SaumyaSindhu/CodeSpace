@@ -1,37 +1,64 @@
 import { Router } from "express";
 import User from "../models/user.model.js";
 import passport from "passport";
+import jwt from "jsonwebtoken";
 
 const router = Router();
 
-router.get('/google', passport.authenticate('google', { 
-    session: false, 
-    scope: ['profile', 'email'] 
-}));
+router.get(
+  "/google",
+  passport.authenticate("google", {
+    session: false,
+    scope: ["profile", "email"],
+  }),
+);
 
-router.get('/google/callback', passport.authenticate('google', { session: false, failureRedirect: '/'}), async (req, res) => {
+router.get(
+  "/google/callback",
+  passport.authenticate("google", {
+    session: false,
+    failureRedirect: "/?error=authentication_failed",
+  }),
+  async (req, res) => {
     try {
-        const { id, displayName, emails, photos } = req.user;
-        let user = await User.findOne({ googleId: id });
+      const { id, displayName, emails, photos } = req.user;
 
-        if (!user) {
-            user = new User({
-                googleId: id,
-                email: emails[0].value,
-                name: displayName,
-                avatar: photos[0].value
-            });
-            await user.save();
-        } 
+      const email = emails?.[0]?.value;
 
-        const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '1h' });
+      if (!email) {
+        return res.redirect("/?error=email_not_found");
+      }
 
-        res.cookie('token', token, { httpOnly: true });
-        res.redirect('/');
+      let user = await User.findOne({ googleId: id });
+
+      if (!user) {
+        user = await User.create({
+          googleId: id,
+          email,
+          name: displayName || email.split("@")[0],
+          avatar: photos?.[0]?.value || "",
+        });
+      }
+
+      const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
+        expiresIn: "1h",
+      });
+
+      res.cookie("token", token, {
+        httpOnly: true,
+        secure: process.env.COOKIE_SECURE === "true",
+        sameSite: "lax",
+        maxAge: 60 * 60 * 1000,
+        path: "/",
+      });
+
+      return res.redirect("/");
     } catch (err) {
-        console.error('Error during Google OAuth callback:', err);
-        res.redirect('/');
+      console.error("Google OAuth callback error:", err.message);
+
+      return res.redirect("/?error=authentication_failed");
     }
-});
+  },
+);
 
 export default router;
