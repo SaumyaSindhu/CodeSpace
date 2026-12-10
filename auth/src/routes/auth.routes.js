@@ -24,13 +24,6 @@ router.get(
     try {
       const { id, displayName, emails, photos } = req.user;
 
-      await sendAuthNotification({
-        userId: user._id,
-        action: "google_login",
-        timestamp: new Date(),
-        email: emails[0].value
-      });
-
       const email = emails?.[0]?.value;
 
       if (!email) {
@@ -47,6 +40,14 @@ router.get(
           avatar: photos?.[0]?.value || "",
         });
       }
+
+      // Send RabbitMQ notification
+      await sendAuthNotification({
+        userId: user._id,
+        action: "google_login",
+        timestamp: new Date(),
+        email: email,
+      });
 
       const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
         expiresIn: "1h",
