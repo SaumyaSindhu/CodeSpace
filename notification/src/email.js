@@ -22,7 +22,7 @@ transporter.verify((error, success) => {
 export const sendEmail = async (to, subject, text, html) => {
     try {
         const info = await transporter.sendMail({
-            from: `Your Name <%{process.env.EMAIL_USER}>`, // sender address
+            from: `CodeSpace <${process.env.EMAIL_USER}>`, // sender address
             to, // list of receivers
             subject, // Subject line
             text, // plain text body
@@ -33,5 +33,6 @@ export const sendEmail = async (to, subject, text, html) => {
         console.log('Preview URL: %s', nodemailer.getTestMessageUrl(info));
     } catch (error) {
         console.error('Error sending email:', error);
+        throw error; // Rethrow the error to be handled by the caller
     }
 }

@@ -24,8 +24,8 @@ channel.consume('auth_notification_queue', async (msg) => {
         console.log("Received message from queue:", messageContent);
 
         try {
-            const { userId, timestamp, email } = JSON.parse(messageContent);
-            
+            const { userId, timestamp, email } = messageContent;
+
             const subject = "New Login Notification";
             const text = `A new login was detected for your account at ${timestamp}. If this wasn't you, please secure your account immediately.`;
             const html = `<p>A new login was detected for your account at <strong>${timestamp}</strong>. If this wasn't you, please secure your account immediately.</p>`;
