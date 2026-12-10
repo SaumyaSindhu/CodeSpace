@@ -2,6 +2,7 @@ import express from 'express';
 import morgan from 'morgan';
 import { createProxyMiddleware } from 'http-proxy-middleware';
 import http from 'http';
+import { refreshTTL } from './config/redis.js';
 
 const app = express();
 app.use(morgan('dev'));
@@ -44,9 +45,11 @@ function getAgentProxy(sandboxId) {
   return agentProxies[sandboxId];
 }
 
-app.use((req, res, next) => {
+app.use(async (req, res, next) => {
     const host = req.headers.host;
     const sandboxId = host.split('.')[0]; // Extract the sandbox ID from the subdomain
+
+    await refreshTTL(sandboxId); // Refresh the time-to-live(TTL) for the sandbox key in Redis i.e., reset the expiration timer for the sandbox key in Redis to keep the sandbox active as long as there is activity.
 
     /**
      * pod1.preview.localhost
