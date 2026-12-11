@@ -3,12 +3,12 @@ import { createPod } from "../kubernetes/pod.js";
 import { createService } from "../kubernetes/service.js";
 import { createSandboxKey } from '../config/redis.js';
 import { v7 as uuid } from 'uuid';
-import { authMiddleware } from '../middleware/auth.middleware.js';
+import { authMiddleware } from '../middlewares/auth.middleware.js';
 import Project from '../models/project.model.js';
 
 const router = Router();
 
-router.post('/project', authMidddleware, async (req, res) => {
+router.post('/project', authMiddleware, async (req, res) => {
     const { title } = req.body;
 
     const newProject = new Project({

@@ -57,7 +57,7 @@ router.get("/google/callback", passport.authenticate("google", {
         path: "/",
       });
 
-      return res.redirect("/http://localhost:5173");
+      return res.redirect("http://localhost:5173");
     } catch (err) {
       console.error("Google OAuth callback error:", err.message);
 
