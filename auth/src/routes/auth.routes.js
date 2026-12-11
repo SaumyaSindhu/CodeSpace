@@ -6,17 +6,13 @@ import { sendAuthNotification } from "../config/mq.js";
 
 const router = Router();
 
-router.get(
-  "/google",
-  passport.authenticate("google", {
+router.get("/google", passport.authenticate("google", {
     session: false,
     scope: ["profile", "email"],
   }),
 );
 
-router.get(
-  "/google/callback",
-  passport.authenticate("google", {
+router.get("/google/callback", passport.authenticate("google", {
     session: false,
     failureRedirect: "/?error=authentication_failed",
   }),
@@ -61,7 +57,7 @@ router.get(
         path: "/",
       });
 
-      return res.redirect("/");
+      return res.redirect("/http://localhost:5173");
     } catch (err) {
       console.error("Google OAuth callback error:", err.message);
 
