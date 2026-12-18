@@ -11,5 +11,5 @@ redis.on('error', (err) => {
 });
 
 export async function refreshTTL(sandboxId) {
-    await redis.expire(`sandbox:${sandboxId}`, 120);
+    await redis.expire(`sandbox:${sandboxId}`, 60 * 20); // Reset the expiration timer for the sandbox key in Redis to keep the sandbox active as long as there is activity.
 }
