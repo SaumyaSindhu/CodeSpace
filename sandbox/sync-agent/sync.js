@@ -14,7 +14,7 @@ const s3Client = new S3Client({
 
 const projectId = process.env.PROJECT_ID;
 const bucketName = "saumya-codespace-bucket";
-const localDirectory = './local-sync-folder'; // Change this to your local directory path
+const localDirectory = '/workspace'; 
 
 async function checkS3ForFiles() {
   console.log(`Checking S3 for existing files in project: ${projectId}`);
@@ -95,6 +95,8 @@ function startWatcher(hasFiles) {
       ],
       persistent: true,
       ignoreInitial: hasFiles, // if S3 is empty (hasFiles is false), upload all existing local files
+      usePolling: true,
+      interval: 1000,
     })
     .on("all", async (event, filePath) => {
       if (event === "add" || event === "change") {
