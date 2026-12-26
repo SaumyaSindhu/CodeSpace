@@ -6,6 +6,8 @@ CodeSpace is a browser-based development platform that combines AI-assisted Reac
 
 **Status:** Local development prototype. Public cloud hosting and production security hardening are not included in the current implementation.
 
+https://github.com/user-attachments/assets/aed2d7b1-4320-40a7-b810-1b77b77332d7
+
 ## Contents
 
 - [Features](#features)
