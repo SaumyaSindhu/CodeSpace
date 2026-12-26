@@ -1,286 +1,78 @@
-import { useEffect, useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
-import { ArrowUpRight, ArrowRight, Plus, Code2, Terminal, PanelsTopLeft, Folder, Search, Command } from "lucide-react";
-import { api, localMode } from "../lib/api";
-import { Brand, ThemeButton, ErrorNotice } from "../components/Common";
+import { useState } from "react";
+import { ArrowRight, Check, Loader2 } from "lucide-react";
+import { localMode } from "../lib/api";
+import { Mark, ThemeButton, ErrorNotice } from "../components/Common";
+import { useProjects, Sidebar, TopBar } from "../components/Shell";
 
+const STEPS = ["Creating project", "Starting sandbox"];
 
 export function Landing({ theme, toggle }) {
   return (
-    <div className="landing">
-      <header className="site-header">
-        <Brand />
-        <ThemeButton {...{ theme, toggle }} />
-      </header>
-      <main className="hero">
-        <div className="hero-copy">
-          <span className="eyebrow">THE CLOUD WORKSPACE FOR FRONTEND</span>
-          <h1>
-            Make things.
-            <br />
-            Skip the setup.
-          </h1>
-          <p>
-            Write, run and refine React applications in an isolated cloud
-            workspace. Your editor, terminal and AI assistant, together.
-          </p>
-          <a className="primary" href="/api/auth/google">
-            Continue with Google <ArrowRight size={17} />
-          </a>
-          <small>React + Vite · No local environment required</small>
-        </div>
-        <div className="hero-demo" aria-label="Illustration of the workspace">
-          <div className="demo-top">
-            <Brand />
-            <span>workspace / app.jsx</span>
-          </div>
-          <div className="demo-body">
-            <aside>
-              <Folder size={16} /> src
-              <br />
-              <span>App.jsx</span>
-              <br />
-              <span>index.css</span>
-            </aside>
-            <div className="demo-code">
-              <span>01</span> <b>export default</b> function App() {"{"}
-              <br />
-              <span>02</span> &nbsp; return (<br />
-              <span>03</span> &nbsp;&nbsp; &lt;main&gt;
-              <br />
-              <span>04</span> &nbsp;&nbsp;&nbsp; Build something.
-              <br />
-              <span>05</span> &nbsp;&nbsp; &lt;/main&gt;
-              <br />
-              <span>06</span> &nbsp; );
-              <br />
-              <span>07</span> {"}"}
-            </div>
-          </div>
-          <div className="demo-bottom">
-            <Terminal size={16} /> <span>Vite development server</span>
-            <i className="dot" /> Ready
-          </div>
-        </div>
-      </main>
-      <section className="features">
-        {[
-          [Code2, "A real code editor", "Edit the files, not just prompts."],
-          [PanelsTopLeft, "Instant feedback", "See your app as it changes."],
-          [
-            Command,
-            "AI in your workflow",
-            "Describe changes and review the result.",
-          ],
-        ].map(([Icon, title, desc]) => (
-          <article key={title}>
-            <Icon size={22} />
-            <h3>{title}</h3>
-            <p>{desc}</p>
-          </article>
-        ))}
-      </section>
-      <footer>
-        FrontendForge <span>Built for the way developers work.</span>
-      </footer>
-    </div>
+    <main className="signin aurora">
+      <div className="signin-theme"><ThemeButton theme={theme} toggle={toggle} /></div>
+      <div className="signin-card">
+        <Mark />
+        <h1>FrontendForge</h1>
+        <p>Sign in to create your project and start building.</p>
+        <a className="google" href="/api/auth/google">
+          <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+          </svg>
+          Sign in with Google
+        </a>
+      </div>
+    </main>
   );
 }
+
 export default function Dashboard({ theme, toggle }) {
-  const navigate = useNavigate(),
-    [projects, setProjects] = useState([]),
-    [loading, setLoading] = useState(!localMode),
-    [login, setLogin] = useState(false),
-    [error, setError] = useState(""),
-    [query, setQuery] = useState(""),
-    [title, setTitle] = useState(""),
-    [stage, setStage] = useState(""),
-    [retry, setRetry] = useState(0);
-  const dialog = useRef(),
-    request = useRef();
-  useEffect(() => {
-    if (localMode) return;
-    const c = new AbortController();
-    setLoading(true);
-    setError("");
-    api
-      .projects(c.signal)
-      .then((x) => setProjects(x.projects || []))
-      .catch((e) => {
-        if (c.signal.aborted) return;
-        if ([401, 403].includes(e.status)) setLogin(true);
-        else setError(e.message);
-      })
-      .finally(() => {
-        if (!c.signal.aborted) setLoading(false);
-      });
-    return () => c.abort();
-  }, [retry]);
-  useEffect(() => () => request.current?.abort(), []);
-  async function open(project) {
-    if (request.current || (!project && !title.trim())) return;
-    const c = new AbortController();
-    request.current = c;
-    setError("");
-    try {
-      if (!project) {
-        if (!title.trim()) return;
-        setStage("Creating project");
-        project = localMode
-          ? { _id: "local", title: title.trim() }
-          : (await api.create(title.trim(), c.signal)).project;
-        if (!localMode) setProjects((p) => [...p, project]);
-      }
-      dialog.current?.close();
-      setStage("Starting sandbox");
-      const sandbox = await api.start(project._id, c.signal);
-      setStage("Almost ready");
-      navigate(`/workspace/${project._id}`, { state: { project, sandbox } });
-    } catch (e) {
-      if (!c.signal.aborted) {
-        if ([401, 403].includes(e.status)) setLogin(true);
-        else setError(e.message);
-      }
-    } finally {
-      request.current = null;
-      setStage("");
-    }
-  }
-  if (login) return <Landing {...{ theme, toggle }} />;
+  const data = useProjects();
+  const [title, setTitle] = useState("");
+  const [tab, setTab] = useState("chat");
+  const [side, setSide] = useState(true);
+  if (data.login) return <Landing theme={theme} toggle={toggle} />;
+  const current = STEPS.indexOf(data.stage);
   return (
-    <div className="dashboard">
-      <header className="site-header">
-        <Brand />
-        <div className="header-actions">
-          <span className="muted">Personal workspace</span>
-          <a href="/login" className="primary">
-            Sign in
-          </a>
-          <ThemeButton {...{ theme, toggle }} />
+    <div className="studio" data-tab={tab}>
+      <TopBar theme={theme} toggle={toggle} tab={tab} open={{ projects: side, chat: true }} locked={["code", "preview", "terminal"]}
+        onPick={(id, compact) => (compact ? setTab(id) : id === "projects" && setSide((x) => !x))} />
+      <main className="stage">
+        <div className={`slot slot-projects ${side ? "" : "off"}`}>
+          <Sidebar data={data} onNew={() => { setTitle(""); setTab("chat"); document.getElementById("title")?.focus(); }} onOpen={data.open} />
         </div>
-      </header>
-      <main className="dashboard-main">
-        <div className="eyebrow">WORKSPACE / PROJECTS</div>
-        <div className="page-heading">
-          <div>
-            <h1>Your projects</h1>
-            <p>Pick up where you left off, or start something new.</p>
+        <section className="slot slot-chat home aurora">
+          <div className="home-inner">
+            {data.stage ? (
+              <div className="boot" role="status">
+                <h2>Setting up your sandbox</h2>
+                <ol>
+                  {STEPS.map((s, i) => (
+                    <li key={s} className={i > current ? "later" : ""}>
+                      {i < current ? <Check size={16} /> : i === current ? <Loader2 size={16} className="spin" /> : <i />}{s}
+                    </li>
+                  ))}
+                </ol>
+                <button onClick={data.cancel}>Cancel</button>
+              </div>
+            ) : (
+              <>
+                <h1>What will you build today?</h1>
+                <p>Name your project to create its sandbox. Then describe what to build.</p>
+                <form className="prompt" onSubmit={(e) => { e.preventDefault(); data.open(null, title); }}>
+                  <input id="title" autoFocus required maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)}
+                    aria-label="Project title" placeholder="Project title, e.g. Neighbourhood bakery" />
+                  <button className="primary" disabled={!title.trim()}>Create project <ArrowRight size={15} /></button>
+                </form>
+              </>
+            )}
+            {localMode && <p className="note">Local development: sandboxes are temporary and projects are not saved.</p>}
+            {data.error && <ErrorNotice message={data.error} retry={data.reload} />}
           </div>
-          <button
-            className="primary"
-            disabled={!!stage}
-            onClick={() => {
-              setTitle("");
-              dialog.current.showModal();
-            }}
-          >
-            <Plus size={18} /> New project
-          </button>
-        </div>
-        {localMode && (
-          <div className="notice">
-            Local development · Sandboxes are temporary. Authentication and
-            saved projects are not enabled.
-          </div>
-        )}
-        {error && (
-          <ErrorNotice message={error} retry={() => setRetry((x) => x + 1)} />
-        )}
-        <div className="project-toolbar">
-          <span>
-            All projects <b>{projects.length}</b>
-          </span>
-          <label className="search">
-            <Search size={16} />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search projects"
-              aria-label="Search projects"
-            />
-          </label>
-        </div>
-        <div className="project-grid">
-          {loading
-            ? Array.from({ length: 3 }, (_, i) => (
-                <div className="skeleton project-card" key={i} />
-              ))
-            : projects
-                .filter((p) =>
-                  p.title.toLowerCase().includes(query.toLowerCase()),
-                )
-                .map((p) => (
-                  <button
-                    className="project-card"
-                    key={p._id}
-                    disabled={!!stage}
-                    onClick={() => open(p)}
-                  >
-                    <span className="project-icon">
-                      <Code2 />
-                    </span>
-                    <strong>{p.title}</strong>
-                    <span className="muted">React · Vite</span>
-                    <ArrowUpRight className="project-arrow" size={18} />
-                  </button>
-                ))}
-          {!loading && !projects.length && (
-            <div className="empty-project">
-              <Folder size={30} />
-              <h3>A clean slate.</h3>
-              <p>Create your first workspace to start building.</p>
-              <button onClick={() => dialog.current.showModal()}>
-                <Plus size={16} /> Create project
-              </button>
-            </div>
-          )}
-        </div>
+        </section>
       </main>
-      <dialog
-        ref={dialog}
-        onCancel={(e) => {
-          if (stage) e.preventDefault();
-        }}
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            open();
-          }}
-        >
-          <h2>New project</h2>
-          <p>Give your workspace a name.</p>
-          <label>
-            Project name
-            <input
-              autoFocus
-              required
-              maxLength={100}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="my-react-app"
-            />
-          </label>
-          <div className="dialog-actions">
-            <button type="button" onClick={() => dialog.current.close()}>
-              Cancel
-            </button>
-            <button className="primary" disabled={!title.trim() || !!stage}>
-              Create project
-            </button>
-          </div>
-        </form>
-      </dialog>
-      {stage && (
-        <div className="overlay">
-          <div className="progress-card" role="status">
-            <div className="skeleton progress-line" />
-            <h2>{stage}</h2>
-            <p>Preparing your cloud environment.</p>
-            <button onClick={() => request.current?.abort()}>Cancel</button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -1,12 +1,9 @@
 import React, { Suspense, lazy, Component } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Link, useParams } from "react-router-dom";
 import { useTheme } from "./hooks/useTheme";
 import Dashboard, { Landing } from "./pages/Dashboard";
-import "@fontsource/inter/400.css";
-import "@fontsource/inter/500.css";
-import "@fontsource/inter/600.css";
-import "@fontsource/inter/700.css";
+import "@fontsource-variable/geist";
 import "@fontsource/jetbrains-mono/400.css";
 import "./index.css";
 
@@ -28,6 +25,9 @@ class Boundary extends Component {
     );
   }
 }
+function Keyed(props) {
+  return <Workspace key={useParams().projectId} {...props} />;
+}
 function App() {
   const [theme, toggle] = useTheme();
   return (
@@ -41,7 +41,7 @@ function App() {
             />
             <Route
               path="/workspace/:projectId"
-              element={<Workspace theme={theme} toggle={toggle} />}
+              element={<Keyed theme={theme} toggle={toggle} />}
             />
             <Route
               path="*"
