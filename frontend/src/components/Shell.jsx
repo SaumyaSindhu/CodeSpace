@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
-import { SquarePen, Search, RefreshCw, PanelLeft, MessageSquare, Code2, Eye, Terminal } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { SquarePen, Search, RefreshCw, PanelLeft, MessageSquare, Code2, Eye, TerminalSquare, PanelLeftClose, RotateCcw } from "lucide-react";
 import { api, localMode } from "../lib/api";
 import { Brand, ThemeButton, IconButton } from "./Common";
 
@@ -8,6 +8,7 @@ export function useProjects() {
   const navigate = useNavigate();
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(!localMode);
+  const [checking, setChecking] = useState(!localMode);
   const [login, setLogin] = useState(false);
   const [error, setError] = useState("");
   const [stage, setStage] = useState("");
@@ -21,9 +22,9 @@ export function useProjects() {
     setLoading(true);
     setError("");
     api.projects(c.signal)
-      .then((x) => setProjects(x.projects || []))
+      .then((x) => { setProjects(x.projects || []); setLogin(false); })
       .catch((e) => !c.signal.aborted && fail(e))
-      .finally(() => !c.signal.aborted && setLoading(false));
+      .finally(() => { if (!c.signal.aborted) { setLoading(false); setChecking(false); } });
     return () => c.abort();
   }, [retry]);
   useEffect(() => () => request.current?.abort(), []);
@@ -51,18 +52,18 @@ export function useProjects() {
     }
   }
   return {
-    projects, loading, login, error, stage, open,
+    projects, loading, checking, login, error, stage, open,
     cancel: () => request.current?.abort(),
     reload: () => setRetry((x) => x + 1),
   };
 }
 
-export function Sidebar({ data, activeId, onNew, onOpen }) {
+export function Sidebar({ data, activeId, onNew, onOpen, onHide }) {
   const [query, setQuery] = useState("");
   const shown = data.projects.filter((p) => p.title.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <nav className="sidebar" aria-label="Projects">
-      <Brand />
+      <div className="sidebar-brand"><Brand />{onHide && <IconButton icon={PanelLeftClose} label="Hide sidebar" onClick={onHide} />}</div>
       <button className="new-project" onClick={onNew}><SquarePen size={15} /> New project</button>
       <label className="search">
         <Search size={15} />
@@ -81,24 +82,32 @@ export function Sidebar({ data, activeId, onNew, onOpen }) {
   );
 }
 
-const PANELS = [["projects", "Projects", PanelLeft], ["chat", "Chat", MessageSquare], ["code", "Code", Code2], ["preview", "Preview", Eye], ["terminal", "Terminal", Terminal]];
+const PANELS = [["projects", "Projects", PanelLeft], ["chat", "Chat", MessageSquare], ["code", "Code", Code2], ["preview", "Preview", Eye], ["terminal", "Terminal", TerminalSquare]];
 
-export function TopBar({ title, status, open, tab, onPick, locked = [], theme, toggle, children }) {
-  const compact = matchMedia("(max-width: 1023px)").matches;
+export function TopBar({ title, status, open, tab, onPick, locked = [], theme, toggle, children, onResetLayout }) {
+  const [compact, setCompact] = useState(() => matchMedia("(max-width: 1023px)").matches);
+  useEffect(() => {
+    const query = matchMedia("(max-width: 1023px)");
+    const sync = () => setCompact(query.matches);
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
   return (
     <header className="topbar">
+      {(compact || !open.projects) && <div className="topbar-brand"><Brand /></div>}
       <div className="topbar-title">
         {status && <span className={`status-dot ${status}`} />}
         <span>{title}</span>
-        {status && <small role="status">{status}</small>}
+        {status && <small role="status">{{ready:"Live",starting:"Starting",idle:"Idle",expired:"Offline",error:"Failed"}[status] || status}</small>}
       </div>
       <div className="panel-toggle" role="group" aria-label="Panels">
         {PANELS.map(([id, label, Icon]) => (
-          <button key={id} disabled={locked.includes(id)} aria-pressed={!locked.includes(id) && (compact ? tab === id : open[id])} onClick={() => onPick(id, compact)}>
+          <button key={id} aria-label={label} title={locked.includes(id) ? `${label} opens when you create a sandbox` : label} disabled={locked.includes(id)} aria-pressed={!locked.includes(id) && (compact ? tab === id : open[id])} onClick={() => onPick(id, compact)}>
             <Icon size={14} /><span>{label}</span>
           </button>
         ))}
       </div>
+      {onResetLayout && !compact && <button className="reset-layout" onClick={onResetLayout} title="Restore default panel sizes"><RotateCcw size={14} />Reset layout</button>}
       {children}
       <ThemeButton theme={theme} toggle={toggle} />
     </header>

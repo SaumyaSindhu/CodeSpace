@@ -16,15 +16,25 @@ subscriber.config("SET", "notify-keyspace-events", "Ex");
 subscriber.subscribe("__keyevent@0__:expired")
 
 subscriber.on("message", async (channel, key) => {
-    console.log(`Key expired: ${key}`);
+  if (!key.startsWith("sandbox:")) return;
 
-    const sandboxId = key.split(":")[1];
+  const sandboxId = key.split(":")[1];
 
-    await Promise.all([
-        deletePod(sandboxId),
-        deleteService(sandboxId)
-    ])
-})
+  const results = await Promise.allSettled([
+    deletePod(sandboxId),
+    deleteService(sandboxId),
+  ]);
+
+  for (const result of results) {
+    if (result.status === "rejected") {
+      if (result.reason?.code === 404) {
+        console.log("Resource already deleted.");
+      } else {
+        console.error("Cleanup failed:", result.reason);
+      }
+    }
+  }
+});
 
 export default { subscriber };
 

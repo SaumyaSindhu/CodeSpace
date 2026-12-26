@@ -2,6 +2,9 @@ apiVersion: skaffold/v4beta12
 kind: Config
 
 build: 
+  local:
+    push: false
+    
   tagPolicy:
     sha256: {}
     
@@ -69,3 +72,4 @@ manifests:
      - k8s/rbac.yml
      - k8s/notification-deployment.yml
      - k8s/notification-service.yml
+

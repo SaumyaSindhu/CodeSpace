@@ -15,7 +15,7 @@ spec:
         app: router
     spec:
       containers:
-      - image:  827741134504.dkr.ecr.ap-south-1.amazonaws.com/router
+      - image:  router
         name:  router-server
         resources:
           requests:

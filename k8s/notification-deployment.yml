@@ -15,7 +15,7 @@ spec:
         app: notification
     spec:
       containers:
-      - image:  827741134504.dkr.ecr.ap-south-1.amazonaws.com/notification
+      - image:  notification
         name:  notification-server
         resources:
           requests:

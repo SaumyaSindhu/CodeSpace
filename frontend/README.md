@@ -1,27 +1,25 @@
-# FrontendForge
+# CodeSpace frontend
 
-Graphite / warm paper, lime accent. Inter and JetBrains Mono. CodeMirror 6 for modular language support. React 19, Vite, Tailwind 4, JavaScript.
+The studio layout is adapted from the supplied LUMORA reference with CodeSpace branding, a near-black / midnight-blue / deep-teal gradient and neutral workspace panels. The existing React application, OAuth URL, REST/SSE calls, CodeMirror editor, xterm terminal and sandbox preview integration are retained. Dark is the default; the optional light studio theme remains available.
 
-## Run against your current CodeSpace project
-Replace only the `frontend` directory (back up the old one). In PowerShell:
+## Update your existing project
+
+This is a frontend-only replacement. Keep all other directories and Kubernetes manifests exactly as they are.
+
+1. Back up the current `frontend` directory and your existing `frontend/.env`.
+2. Extract the included `frontend` directory into your CodeSpace project.
+3. Restore your existing `frontend/.env`. The example file is unchanged; do not overwrite the working domain, protocol, API target or local/authenticated mode.
+4. From `frontend`:
 
 ```powershell
-cd frontend
-Copy-Item .env.example .env
-npm install
+npm ci
 npm run dev
 ```
 
-Start your existing Kubernetes cluster, ingress, sandbox/router/AI services first. The example env uses your current HTTP localhost ingress. Ensure wildcard agent and preview hostnames resolve in your browser. The local mode calls the real sandbox start endpoint, does not simulate authentication, and does not save projects. The backend currently ignores projectId. Do not expose this mode publicly.
+For a production bundle, run `npm run build` using your real deployment environment variables. Vite embeds `VITE_*` values at build time. Serve the generated `dist` with SPA history fallback and preserve the existing API routing.
 
-## Final capstone backend
-Set `VITE_LOCAL_SANDBOX=false`, configure `VITE_API_TARGET`, `VITE_AGENT_DOMAIN`, and `VITE_AGENT_PROTOCOL=https` for your deployment. Implement or port the reference auth service, project routes, database, Redis lifecycle and ingress auth route before using this mode. OAuth callback must return to the frontend origin with a usable cookie. Agent calls omit credentials because the existing agent uses wildcard CORS. Production requires agent authorization and restricted origins on the backend. Deploy with SPA history fallback and an API reverse proxy.
+## Layout controls
 
-## Verification / limitations
-- Source includes landing, projects, workspace, 404, error boundary, editor, terminal, chat, responsive panels and theme toggle.
-- Stream parser accepts plain lines and Python `data:` frames, including error events. Activity classification is heuristic because backend messages are not typed.
-- Sandbox probes keep an active workspace alive and mark it unreachable after repeated failures; backend does not currently expose a distinct expiry signal. Restart creates a new sandbox; persistence depends on backend.
-- Cross-origin iframe load cannot reliably detect HTTP error pages; timeout and reload are provided.
-- Cancel stops client stream consumption; server-side agent cancellation is not guaranteed. PTY resize is local only because backend has no resize event.
-- Build and live integration not verified in this environment: npm registry access did not complete. No lockfile generated. Run `npm install` and `npm run build` locally. Accessibility contrast and browser behavior need manual testing.
-- No backend files modified. No mock API.
+Toggle panels from the top bar. Drag separators to resize, double-click a separator to restore its default, or use Reset layout. At narrower widths, select the active panel from the top bar. Your selected studio theme and panel dimensions are saved locally.
+
+No backend, agent, authentication service, S3, or EKS files have been altered. The existing frontend `src/lib/api.js`, sandbox/file/terminal/chat hooks, Vite proxy and example environment remain unchanged.
