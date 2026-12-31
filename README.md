@@ -1,395 +1,240 @@
-# CodeSpace — AI-Powered Cloud Development Platform
+# CodeSpace
 
-![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black) ![Node.js](https://img.shields.io/badge/Node.js-20-339933?logo=node.js&logoColor=white) ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white) ![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?logo=kubernetes&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white) ![Gemini](https://img.shields.io/badge/Google-Gemini-4285F4) ![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white) ![Redis](https://img.shields.io/badge/Redis-DC382D?logo=redis&logoColor=white) ![RabbitMQ](https://img.shields.io/badge/RabbitMQ-FF6600?logo=rabbitmq&logoColor=white)
+CodeSpace is a browser-based IDE for building React apps with an AI assistant. Create a project, ask Gemini to edit it, inspect the changes in CodeMirror, run commands in a terminal and see the result in a live Vite preview.
 
-CodeSpace is a browser-based development platform that combines AI-assisted React website generation with on-demand Kubernetes coding environments. Users can interact with an AI agent, inspect and edit source files, run terminal commands, and preview changes through a single browser interface.
+[Watch the demo](https://github.com/user-attachments/assets/aed2d7b1-4320-40a7-b810-1b77b77332d7) · [Local setup](#local-setup) · [Architecture](#architecture) · [API reference](#api-reference) · [Troubleshooting](#troubleshooting)
 
-**Status:** Local development prototype. Public cloud hosting and production security hardening are not included in the current implementation.
+> [!WARNING]
+> **Development prototype.** Run CodeSpace in a private, trusted environment. The project API checks ownership, but the file agent, terminal and AI invocation endpoint lack equivalent access checks. Anyone who can reach a workspace may be able to read files or run commands.
 
-https://github.com/user-attachments/assets/aed2d7b1-4320-40a7-b810-1b77b77332d7
+## What you can do
 
-## Contents
-
-- [Features](#features)
-- [Architecture](#architecture)
-- [Microservices](#microservices)
-- [Sandbox lifecycle](#sandbox-lifecycle)
-- [AI orchestration](#ai-orchestration)
-- [Technology stack](#technology-stack)
-- [Repository structure](#repository-structure)
-- [Local setup](#local-setup)
-- [API reference](#api-reference)
-- [Data and messaging](#data-and-messaging)
-- [Kubernetes configuration](#kubernetes-configuration)
-- [Troubleshooting](#troubleshooting)
-- [Limitations and roadmap](#limitations-and-roadmap)
-
-## Features
-
-- Dynamic provisioning of React + Vite environments through the Kubernetes API.
-- Five core microservices with separate responsibilities.
-- AI tool calling with Python, FastAPI, LangChain, LangGraph and Google Gemini.
-- Live previews with Vite hot module replacement (HMR).
-- Browser-based file explorer and CodeMirror editor.
-- Interactive xterm.js terminal backed by Socket.IO and node-pty.
-- Google OAuth 2.0 login and HTTP-only JWT cookies.
-- Redis-based inactivity tracking and expiry-triggered resource deletion logic.
-- RabbitMQ-based login notification workflow with Gmail OAuth2 and Nodemailer.
-- Automated local image builds and Kubernetes deployment using Skaffold.
-
-## Architecture
-
-```mermaid
-flowchart TB
-    UI[React browser IDE] --> ING[NGINX Ingress]
-    subgraph K8S[Kubernetes cluster]
-        ING -->|/api/auth| AUTH[Auth service]
-        ING -->|/api/sandbox| SB[Sandbox service]
-        ING -->|/api/ai| AI[Python AI orchestration]
-        ING -->|Wildcard hosts| ROUTER[Router service]
-        NOTIFY[Notification service]
-        SB -->|Create and delete| API[Kubernetes API]
-        API --> SVC[Per-sandbox ClusterIP service]
-        ROUTER --> SVC
-        AI -->|Internal HTTP tools| SVC
-        subgraph POD[Dynamic sandbox pod]
-            VITE[React + Vite container]
-            AGENT[File API + PTY agent]
-            VOL[(Shared emptyDir workspace)]
-            VITE --- VOL
-            AGENT --- VOL
-        end
-        SVC --> VITE
-        SVC --> AGENT
-    end
-    AUTH --> DB[(MongoDB)]
-    AUTH --> MQ[(RabbitMQ)]
-    MQ --> NOTIFY
-    NOTIFY --> SMTP[Gmail SMTP]
-    SB <--> REDIS[(Redis)]
-    ROUTER --> REDIS
-    AI --> GEMINI[Google Gemini API]
-```
-
-The frontend runs separately from the five platform services. Each dynamically provisioned sandbox contains two running containers and one initialization container. Skaffold builds seven images: five platform images plus the agent and template images.
-
-## Microservices
-
-| Service | Directory | Container port | Responsibility |
-|---|---|---:|---|
-| Authentication | `auth/` | 3000 | Google OAuth, MongoDB user records, JWT cookies and login events |
-| Sandbox manager | `sandbox/server/` | 3000 | Provision pods/services and handle Redis expiry events |
-| Sandbox router | `sandbox/router/` | 3000 | Subdomain-based HTTP and WebSocket proxying |
-| AI orchestration | `ai-orchestration/` | 8000 | Gemini agent, file tools and SSE responses |
-| Notification | `notification/` | 4000 | Consume login events and send email |
-
-### Per-sandbox components
-
-| Component | Directory | Port | Purpose |
-|---|---|---:|---|
-| Agent | `sandbox/agent/` | 3000 | File operations and interactive PTY terminal |
-| Template | `sandbox/template/` | 5173 | React + Vite starter application and live preview |
-| Frontend | `frontend/` | 5173 locally | Dashboard, editor, preview, terminal and AI chat |
-
-## Sandbox lifecycle
-
-```mermaid
-sequenceDiagram
-    participant UI as Browser
-    participant SB as Sandbox manager
-    participant K as Kubernetes API
-    participant R as Redis
-    UI->>SB: POST /api/sandbox/start
-    SB->>SB: Generate UUID v7
-    par Provision resources
-        SB->>K: Create pod and ClusterIP service
-        SB->>R: Set sandbox key with 120s TTL
-    end
-    SB-->>UI: 201 sandboxId and previewUrl
-    Note over UI,K: Pod startup may still be in progress
-    UI->>K: Access preview and agent via router
-    Note over R: Proxied HTTP requests refresh TTL
-    R-->>SB: Key expiry event
-    SB->>K: Request pod and service deletion
-```
-
-The init container copies the starter project into a shared `emptyDir` volume. Both the Vite container and agent mount that volume at `/workspace`, so edits made by the agent become visible to the development server.
-
-| Sandbox resource | Configuration |
-|---|---|
-| Pod | `sandbox-pod-{id}` |
-| Service | `sandbox-service-{id}` |
-| Selector | Unique `sandboxId` label |
-| Preview | `http://{id}.preview.localhost` |
-| Agent | `http://{id}.agent.localhost` |
-| CPU per running container | 250m request / 500m limit |
-| Memory per running container | 500Mi request / 1Gi limit |
-| Workspace | Ephemeral `emptyDir` |
-
-Redis stores `sandbox:{id}` with a 120-second TTL. The router refreshes it on proxied HTTP requests. The sandbox manager subscribes to Redis expiry notifications and attempts to delete the associated pod and service. Cleanup depends on Redis notification support and successful Kubernetes API calls; continuous WebSocket activity alone is not explicitly tracked by the current TTL implementation.
-
-## AI orchestration
-
-Unlike the Node.js platform services, the AI layer is implemented in Python using FastAPI and the LangChain agent API, backed by LangGraph.
-
-| Setting | Implementation |
-|---|---|
-| Model | `gemini-3.5-flash-lite` |
-| Provider | Google Gemini |
-| Runtime | Python 3.13 |
-| HTTP client | HTTPX |
-| Agent recursion limit | 100 |
-| Model timeout | 60 seconds |
-| Model retries | 3 configured retries |
-| Response transport | Server-Sent Events (SSE) |
-
-The browser sends a prompt and the active sandbox identifier as `projectId` to `/api/ai/invoke`. The agent uses that identifier to communicate with `http://sandbox-service-{projectId}:3000` inside Kubernetes.
-
-```mermaid
-flowchart LR
-    P[User prompt] --> A[Gemini agent]
-    A --> L[list_files]
-    L --> R[read_files]
-    R --> U[update_files]
-    U --> W[Shared workspace]
-    W --> V[Vite HMR preview]
-    A --> S[SSE activity and final response]
-```
-
-| Tool | Purpose |
-|---|---|
-| `list_files` | Discover the project structure |
-| `read_files` | Inspect relevant source files |
-| `update_files` | Write full file contents through the agent API |
-
-The FastAPI endpoint streams custom tool progress and the final AI response using `StreamingResponse`. Each invocation starts with the current user message; persistent conversation history is not implemented in the AI backend. The separate agent file-creation endpoint supports creating parent directories, while the update endpoint itself does not create missing directories.
-
-## Technology stack
-
-| Layer | Technologies |
-|---|---|
-| Frontend | React 19, Vite 6, Tailwind CSS 4, React Router, CodeMirror, xterm.js |
-| Backend | Node.js, Express, REST APIs, Socket.IO, node-pty |
-| AI | Python, FastAPI, LangChain, LangGraph, Gemini, HTTPX, Pydantic |
-| Data | MongoDB, Mongoose, Redis |
-| Messaging | RabbitMQ, Nodemailer |
-| Authentication | Passport Google OAuth 2.0, JWT, HTTP-only cookies |
-| Infrastructure | Docker, Kubernetes, NGINX Ingress, Skaffold |
-
-## Repository structure
-
-```text
-CodeSpace/
-├── ai-orchestration/
-│   ├── src/agents/          # Python agent and tools
-│   ├── src/routes/          # SSE invocation endpoint
-│   ├── requirements.txt
-│   └── server.py
-├── auth/                   # OAuth and user persistence
-├── frontend/
-│   └── src/
-│       ├── components/     # Chat, Editor, Explorer, Preview, TerminalPanel
-│       ├── hooks/          # Sandbox, streaming, files and terminal state
-│       ├── lib/api.js
-│       └── pages/          # Dashboard and Workspace
-├── notification/           # RabbitMQ consumer and email
-├── sandbox/
-│   ├── agent/              # File API and PTY
-│   ├── router/             # Reverse proxy
-│   ├── server/             # Kubernetes resource manager
-│   └── template/           # React starter environment
-├── k8s/                    # Deployments, services, ingress, RBAC
-│   └── secrets.yml.example
-└── skaffold.yml
-```
+- Sign in with Google, create projects and reopen them from the dashboard.
+- Ask the AI assistant to inspect and update project files. Tool activity and responses stream to the browser.
+- Edit files directly or use an interactive shell. Both operate on the same directory that Vite watches for changes.
+- Resume work in a fresh Kubernetes Pod using files previously synced to Amazon S3.
 
 ## Local setup
 
-### Prerequisites
+The following PowerShell commands assume Docker Desktop with Kubernetes enabled, a local cluster in the `default` namespace and a separate Vite frontend. Run commands from the repository root unless indicated otherwise.
 
-Docker Desktop with Kubernetes enabled, `kubectl`, Skaffold v2, Node.js 20+ (use a currently supported Node release compatible with the dependencies), npm, and an NGINX Ingress controller compatible with the supplied manifests. Provide MongoDB, Redis with keyspace notifications, RabbitMQ, Google OAuth credentials, Gmail OAuth2 credentials and a Gemini API key.
+### 1. Prepare the environment
 
-The following commands assume PowerShell and a local Docker Desktop Kubernetes context. Run them from the repository root unless stated otherwise.
-
-### 1. Verify Kubernetes and ingress
+Install Git, Node.js 22 with npm, Docker, kubectl and Skaffold with support for the [v4beta12 configuration](skaffold.yml). The cluster needs an ingress controller that handles the `nginx` class on local port 80. The backend runs in containers.
 
 ```powershell
+git clone https://github.com/SaumyaSindhu/CodeSpace.git
+Set-Location CodeSpace
 kubectl config current-context
 kubectl get nodes
-kubectl get pods -n ingress-nginx
+kubectl get ingressclass
 ```
 
-The local cluster must expose the ingress controller on port 80. The existing manifests target the `nginx` ingress class. Use the appropriate ingress installation for your development cluster; the legacy ingress-nginx setup should not be treated as a supported production gateway.
+Confirm the context points to your development cluster. The [ingress rules](k8s/ingress.yml) expect `localhost`, `<id>.agent.localhost` and `<id>.preview.localhost` to reach the same controller. Each active workspace requests 750m CPU and 1500Mi memory in addition to the platform services.
 
-### 2. Configure secrets
+### 2. Configure external services
+
+The deployment expects databases, messaging and third-party accounts to be available separately. Use connection strings reachable **from inside the cluster**. Inside a Pod, localhost refers to that Pod.
+
+| Dependency | Configuration |
+| --- | --- |
+| MongoDB | Supply connection strings for user records and project metadata. |
+| Redis | Use database 0. The manager runs `CONFIG SET notify-keyspace-events Ex` on startup. Use a dedicated development instance that permits this operation. |
+| RabbitMQ | Provide a broker URL. The OAuth callback publishes a login event before issuing the session cookie. |
+| Google OAuth | Register `http://localhost:5173/api/auth/google/callback` as the exact redirect URI. The notification worker also needs a Gmail sender and refresh token. |
+| Gemini | Supply a Google API key with access to the model configured in [code_agent.py](ai-orchestration/src/agents/code_agent.py). |
+| Amazon S3 | Create a development bucket. Set **`bucketName` in [sync.js](sandbox/sync-agent/sync.js)** to your bucket before building. The sync worker needs to list the bucket and read and write project objects in the configured region. |
+
+Copy the [secret template](k8s/secrets.yml.example) once. If a local file already exists, keep it and check its keys against the template.
 
 ```powershell
-Copy-Item k8s/secrets.yml.example k8s/secrets.yml
+if (!(Test-Path k8s/secrets.yml)) {
+    Copy-Item k8s/secrets.yml.example k8s/secrets.yml
+}
 ```
 
-**Important:** In the supplied example, correct `RABBITMQ_URL= ""` to `RABBITMQ_URL: ""` before applying the YAML. Fill the blank values locally.
+Fill in the following `stringData` values in `k8s/secrets.yml`. Keep credentials out of Git and frontend variables.
 
-| Kubernetes secret | Keys |
-|---|---|
-| `ai-secret` | `GOOGLE_API_KEY` |
-| `database` | `AUTH`, `SANDBOX`, `AI`, `REDIS_URL`, `RABBITMQ_URL` |
+| Kubernetes Secret | Keys used by the application |
+| --- | --- |
+| `database` | `AUTH` and `SANDBOX` for MongoDB, `REDIS_URL`, `RABBITMQ_URL` |
 | `google` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `EMAIL_USER` |
-| `jwt` | `JWT_SECRET` |
+| `jwt` | `JWT_SECRET` shared by auth and the sandbox manager |
 | `auth-session-secret` | `SESSION_SECRET` |
+| `ai-secret` | `GOOGLE_API_KEY` |
+| `aws` | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` |
 
-`AUTH` is the MongoDB URI used by authentication. `SANDBOX` and `AI` are present in the template but are not evidence of implemented project or AI history persistence in this snapshot. Generate strong random JWT and session secrets. Register the exact Google OAuth redirect URI:
+The template also contains `database.AI`. The current AI deployment does not consume it.
 
-```text
-http://localhost:5173/api/auth/google/callback
-```
-
-The auth deployment uses `COOKIE_SECURE=false` for local HTTP. Use HTTPS and secure cookies for any future hosted deployment.
+### 3. Deploy the backend
 
 ```powershell
-kubectl apply -f k8s/secrets.yml
-kubectl get secrets
+kubectl apply -n default -f k8s/secrets.yml
+skaffold dev --namespace default
 ```
 
-Never commit real credentials or `.env` files. The root `.gitignore` excludes `k8s/secrets.yml`; verify other local secret files are also ignored.
+Keep this terminal running. [Skaffold](skaffold.yml) builds eight images and applies the platform manifests. The manager creates workspace Pods later, when users start projects. Its [Pod definition](sandbox/server/src/kubernetes/pod.js) uses the local image names `template`, `agent` and `sync-agent`. Ensure the cluster can resolve these exact names.
 
-### 3. Build and deploy backend services
+In another terminal, check the deployment and the manager's HTTP endpoint.
 
 ```powershell
-skaffold dev
+kubectl -n default get deployments,pods,svc,ingress
+Invoke-RestMethod http://localhost/api/sandbox/health
 ```
 
-Skaffold builds seven Docker images, applies the listed deployments, services, ingress and RBAC, and watches source changes. Secrets are applied separately. Keep this terminal running.
-
-```powershell
-kubectl get deployments,pods,svc,ingress
-```
+Expect a message saying “Server is healthy”. This checks the manager HTTP route. The workspace smoke test below exercises the remaining services.
 
 ### 4. Start the frontend
 
-Open a second terminal:
-
 ```powershell
-cd frontend
-Copy-Item .env.example .env
-npm install
-npm run dev
+Set-Location frontend
+if (!(Test-Path .env)) {
+    Copy-Item .env.example .env
+}
+npm ci
 ```
 
-For the sandbox-only workflow supported by this snapshot, use:
+Set these values in `frontend/.env` before starting Vite.
 
 ```dotenv
 VITE_API_TARGET=http://localhost
 VITE_AGENT_DOMAIN=localhost
 VITE_AGENT_PROTOCOL=http
-VITE_LOCAL_SANDBOX=true
+VITE_LOCAL_SANDBOX=false
 ```
 
-Open `http://localhost:5173`. The authenticated project-dashboard mode (`VITE_LOCAL_SANDBOX=false`) expects project-list and project-create APIs that are absent from the supplied sandbox server. Complete those endpoints before relying on that mode. Google OAuth itself is implemented separately.
-
-### 5. Smoke-test a sandbox
+**Use `false` even for local development with this backend.** The example's `true` setting skips project creation and supplies a temporary ID. The server requires a real project owned by the signed-in user.
 
 ```powershell
-curl.exe http://localhost/api/sandbox/health
-curl.exe -X POST http://localhost/api/sandbox/start
-kubectl get pods,svc
+npm run dev -- --port 5173 --strictPort
 ```
 
-Wait for the newly created sandbox pod to reach `2/2 Running`. Open its returned `previewUrl`, then use its agent host to inspect files:
+Open [http://localhost:5173](http://localhost:5173). The [Vite proxy](frontend/vite.config.js) forwards `/api` requests to ingress. Agent and preview requests use their own subdomains.
 
-```powershell
-curl.exe http://<sandboxId>.agent.localhost/list-files
+### 5. Verify a complete workflow
+
+1. Sign in with Google and create a project. Wait for the starter app to appear.
+2. Edit the heading in `src/App.jsx`, save and check the preview. Run `pwd` in the terminal and expect `/workspace`.
+3. Ask the assistant to change the heading again. Check the streamed activity, source file and preview.
+4. Confirm the updated file reached S3 under `<projectId>/src/App.jsx`. Reopen the project and verify the edit appears in the new workspace.
+
+To check the frontend production build, run `npm run build` from `frontend/`. Stop the Vite and Skaffold processes with Ctrl+C when finished. Check for remaining dynamic Pods and Services before leaving the cluster. Their cleanup depends on the running manager.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    Browser[React browser IDE] --> Ingress[NGINX Ingress]
+    Ingress -->|/api/auth| Auth[Auth]
+    Ingress -->|/api/sandbox| Manager[Sandbox manager]
+    Ingress -->|/api/ai| AI[AI orchestration]
+    Ingress -->|Wildcard hosts| Router[Router]
+    Auth --> Mongo[(MongoDB)]
+    Auth --> MQ[RabbitMQ] --> Notify[Notification worker] --> Gmail[Gmail]
+    Manager --> Mongo
+    Manager <--> Redis[(Redis)]
+    Router --> Redis
+    Manager --> K8s[Kubernetes API]
+    K8s -->|Creates| Service[Per-session ClusterIP Service]
+    Router --> Service
+    AI <--> Gemini[Gemini]
+    AI -->|File tools| Service
+    Service -->|80 to 5173| Vite
+    Service -->|3000| Agent
+    subgraph Workspace [One Pod per session]
+        Init[Init container] -->|Seeds| Volume[(Shared emptyDir)]
+        Vite[Vite preview] --- Volume
+        Agent[File and terminal agent] --- Volume
+        Sync[Sync agent] --- Volume
+    end
+    Sync <--> S3[(Amazon S3)]
 ```
 
-Replace `<sandboxId>` with the actual identifier. Wildcard localhost names must resolve to the local ingress endpoint.
+### Repository map
+
+| Directory | Responsibility |
+| --- | --- |
+| [frontend](frontend/) | React dashboard and IDE with CodeMirror, xterm.js and a preview iframe |
+| [auth](auth/) | Google OAuth, MongoDB users, one-hour HTTP-only JWT cookie and login events |
+| [notification](notification/) | RabbitMQ consumer and Nodemailer email delivery |
+| [ai-orchestration](ai-orchestration/) | FastAPI, LangChain and Gemini with [file tools](ai-orchestration/src/agents/tools.py) and Server-Sent Events |
+| [sandbox/server](sandbox/server/) | Express project API, ownership checks, Kubernetes provisioning and expiry handling |
+| [sandbox/router](sandbox/router/) | Host-based HTTP routing and WebSocket upgrades for terminal and hot reload |
+| [sandbox/template](sandbox/template/) | React starter files, installed dependencies and Vite server |
+| [sandbox/agent](sandbox/agent/) | File operations and a shared node-pty shell over Socket.IO |
+| [sandbox/sync-agent](sandbox/sync-agent/) | S3 restore and Chokidar file uploads |
+| [k8s](k8s/) | Deployments, Services, ingress, RBAC and secret template |
+
+### What survives a restart?
+
+A **project ID** identifies a MongoDB record and its S3 prefix. A **sandbox ID** identifies a temporary running session. Starting the same project twice creates two workspaces that share a storage prefix.
+
+1. **Provision.** The [start route](sandbox/server/src/routes/sandbox.routes.js) verifies ownership, generates a UUID v7 and creates a Pod, a ClusterIP Service and a Redis key concurrently. HTTP 201 means the create calls succeeded. The frontend probes the agent while the workspace starts.
+2. **Restore.** An init container copies the starter template into an `emptyDir` volume. Vite, the agent and the sync worker mount it at `/workspace`. The worker downloads existing objects or uploads eligible starter files for a new project.
+3. **Edit.** Vite watches the directory for hot reload. The sync worker independently uploads added and changed files. A successful local save can precede the S3 upload.
+4. **Reclaim.** The [router](sandbox/router/src/config/redis.js) refreshes a **20-minute Redis TTL** on proxied HTTP requests. When the key expires, the [subscriber](sandbox/server/src/config/redis.js) asks Kubernetes to delete the Pod and Service. The shell and local volume disappear. MongoDB metadata and uploaded S3 objects remain.
+
+The [frontend](frontend/src/hooks/useSandbox.js) polls every 30 seconds while healthy, so an open tab can keep an idle workspace alive. WebSocket frames alone do not renew the timer. Missed expiry events can leave resources behind.
 
 ## API reference
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/auth/google` | Start OAuth login |
-| GET | `/api/auth/google/callback` | Complete OAuth and issue JWT cookie |
-| GET | `/api/sandbox/health` | Sandbox manager health |
-| POST | `/api/sandbox/start` | Create a sandbox and return ID/preview URL |
-| GET | `/api/status/healthz` | AI service health (via direct service access) |
-| POST | `/api/ai/invoke` | Stream AI tool activity and final response |
+The browser uses the `token` cookie for project requests. The sandbox manager also accepts a bearer token. Paths below are relative to the frontend origin.
 
-AI request body:
+| Method | Path | Request or result |
+| --- | --- | --- |
+| GET | `/api/auth/google` | Starts Google sign-in |
+| GET | `/api/auth/google/callback` | Handles OAuth, sets the cookie and redirects to the dashboard |
+| GET | `/api/sandbox/health` | Public manager health check |
+| POST | `/api/sandbox/project` | `{"title":"Portfolio"}` returns a project with an `_id` |
+| GET | `/api/sandbox/projects` | Lists the signed-in user's projects |
+| POST | `/api/sandbox/start` | `{"projectId":"<MongoDB project ID>"}` returns `sandboxId` and `previewUrl` |
+| POST | `/api/ai/invoke` | `{"message":"Change the heading","projectId":"<sandbox ID>"}` streams AI events |
 
-```json
-{
-  "message": "Build a responsive portfolio website",
-  "projectId": "<sandboxId>"
-}
-```
+**The two `projectId` fields have different meanings.** Start takes the persistent project ID. AI invocation takes the active sandbox ID because its tools contact `sandbox-service-<sandboxId>:3000` directly.
 
-### Sandbox agent API
+### Workspace API
 
-Base URL: `http://{sandboxId}.agent.localhost`
+Use `http://<sandboxId>.agent.localhost` for files and Socket.IO. The preview is served separately at `http://<sandboxId>.preview.localhost`.
 
-| Method | Path | Request |
-|---|---|---|
-| GET | `/` | Health/smoke check |
-| GET | `/list-files` | None |
-| GET | `/read-files?files=src/App.jsx` | Comma-separated relative paths |
-| PATCH | `/update-files` | `{ "updates": [{ "file": "src/App.jsx", "content": "..." }] }` |
-| POST | `/create-files` | `{ "files": [{ "file": "src/New.jsx", "content": "..." }] }` |
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/list-files` | Lists relative paths, excluding node_modules, dist and .git directories |
+| GET | `/read-files?files=src/App.jsx,src/main.jsx` | Returns UTF-8 file contents |
+| PATCH | `/update-files` | `{"updates":[{"file":"src/App.jsx","content":"..."}]}` replaces full file contents |
+| POST | `/create-files` | `{"files":[{"file":"src/ui/Card.jsx","content":"..."}]}` creates parent directories and can overwrite files |
 
-Socket.IO events: `terminal-input` (client to server) and `terminal-output` (server to client).
-
-## Data and messaging
-
-MongoDB stores OAuth user records including Google ID, email, name and avatar. Redis stores ephemeral sandbox activity state. Workspace files live in the pod volume, not MongoDB.
-
-The auth service publishes login events to `auth_notification_queue`. The notification consumer is designed to send an email using Gmail OAuth2. The event includes `userId`, `action`, `timestamp` and `email`. Notification delivery requires the publisher and consumer to agree on JSON serialization and valid SMTP configuration.
-
-## Kubernetes configuration
-
-| Deployment | Replicas | ClusterIP service port mapping |
-|---|---:|---|
-| `auth-deployment` | 1 | 80 → 3000 |
-| `sandbox-deployment` | 1 | 80 → 3000 |
-| `router-deployment` | 1 | 80 → 3000 |
-| `ai-deployment` | 2 | 80 → 8000 |
-| `notification-deployment` | 1 | 80 → 4000 |
-
-The `resource-manager` service account grants the sandbox manager permissions to manage pods and services. The `codespace-ingress` routes `/api/auth`, `/api/sandbox`, `/api/ai` and the two wildcard sandbox hosts. Core deployment manifests configure health probes and CPU/memory resources.
+Inspect individual batch results for errors even on HTTP success. Terminal clients send `terminal-input` and receive `terminal-output`. All clients connected to one agent share its shell.
 
 ## Troubleshooting
 
-| Symptom | Check |
-|---|---|
-| Preview returns 503/504 | Wait for sandbox startup; inspect pod status and service endpoints |
-| Pod remains Pending | Inspect scheduling events and available memory; each sandbox requests 1000Mi across its two running containers |
-| OAuth redirect fails | Verify callback URL, MongoDB connectivity and Google credentials |
-| AI invocation fails | Check Gemini API key, model access, quota and AI service logs |
-| Terminal/HMR disconnects | Inspect router WebSocket upgrade handling and ingress configuration |
-| Expired sandbox remains | Verify Redis keyspace events and Kubernetes deletion logs |
-| Dashboard project requests return 404 | Current backend lacks project CRUD endpoints |
+| Symptom | What to check |
+| --- | --- |
+| Dashboard returns 401 or start returns 404 | Sign in again, check `VITE_LOCAL_SANDBOX=false` and pass a project ID owned by that user. |
+| OAuth redirect fails | Confirm port 5173, the exact callback URI, Google credentials, MongoDB and RabbitMQ connectivity. |
+| Pod stays Pending or shows ImagePullBackOff | Inspect scheduling events, available resources and the three runtime image names on the node. |
+| Preview returns 502 or 503 | Check wildcard resolution, the Service selector, endpoints and Vite logs. Slow startup can trigger the UI's expired state. |
+| Files are missing after reopening | Check the bucket name, region, credentials, sync logs and S3 prefix. Wait for restore before editing. |
+| AI fails to edit files | Check the Gemini key, configured model and active sandbox ID sent to the AI endpoint. |
+| Pod remains after 20 minutes | Close polling tabs, then check Redis database 0, expiry notifications, manager logs and [RBAC](k8s/rbac.yml). |
 
 ```powershell
-kubectl get pods,svc,endpoints
-kubectl logs deployment/ai-deployment
-kubectl logs deployment/sandbox-deployment
-kubectl logs deployment/router-deployment
-kubectl describe pod <pod-name>
+kubectl -n default get pods,svc,endpoints
+kubectl -n default logs deployment/sandbox-deployment
+kubectl -n default logs deployment/ai-deployment
+$sid = '<replace with sandbox ID>'
+kubectl -n default describe pod "sandbox-pod-$sid"
+kubectl -n default logs "sandbox-pod-$sid" -c sync-agent-container
 ```
 
-## Limitations and roadmap
+## Known limitations
 
-This repository is a local prototype, not a hardened multi-tenant hosting service. The current source snapshot has the following gaps:
+- **Access and isolation.** Add authorization to runtime and AI requests, enforce filesystem boundaries and restrict workload privileges and network access before accepting untrusted users.
+- **Persistence.** Sync skips dotfiles, node_modules and .env matches. Deletions do not propagate to S3. Restore reads one listing page and may overlap live edits. Concurrent sessions can overwrite each other's uploads.
+- **Lifecycle.** Provisioning lacks automatic rollback. The manager has no periodic reconciliation for missed expiry events. Agent availability does not guarantee that Vite and restore have finished.
+- **Deployment.** [The EKS configuration](skaffold-eks.yaml) references a specific registry. A hosted environment also requires matching runtime image references, domains, OAuth redirects, TLS and WebSocket settings.
 
-- Project dashboard APIs and ownership enforcement are not implemented in the sandbox server; sandbox and AI invocation routes do not enforce JWT authorization.
-- Agent endpoints and terminal access require authentication, path containment checks and stricter CORS before public exposure.
-- Add sandbox security contexts, network policies, quotas and stronger isolation for arbitrary code execution.
-- Add readiness handling for dynamic pods and reliable cleanup/reconciliation for failed provisioning or missed Redis expiry events.
-- Verify the router's manual WebSocket upgrade implementation against the installed proxy library version.
-- Correct notification sender interpolation and verify JSON decoding, acknowledgements and failure handling end to end.
-- Persist workspaces using PVCs or object storage; AWS S3 synchronization is not implemented.
-- Add persistent AI conversation history, edit history and rollback.
-- Add automated integration tests, load benchmarks, structured logging, metrics and CI/CD. Skaffold currently provides local build/deploy automation, not a hosted CI/CD pipeline.
+## Contributing
 
-No production deployment, benchmark figures or test coverage claims are made here. The documentation reflects static inspection of the supplied source snapshot; runtime validation is still required.
+For bug reports, include reproduction steps, the expected and actual behavior, and sanitized logs. For pull requests, describe the affected services and how you verified the change. Include screenshots for visible IDE changes. Never include tokens, credentials or private workspace contents.
 
----
-
-**Author:** Saumya Sindhu
+**Author** · [Saumya Sindhu](https://github.com/SaumyaSindhu)
